@@ -18,6 +18,12 @@ class DeliveryTests(unittest.TestCase):
     def test_lowa_remains_two_to_three_days(self):
         self.assertEqual(self.result(lowa=3, gediminas=5)["status"], "lowa")
 
+    def test_alpinus_shown_as_fjord(self):
+        self.assertEqual(self.result(alpinus=7),
+                         {"status": "fjord", "hours": 72, "source": "alpinus", "stock": 7})
+        self.assertEqual(self.result(fjord=4, alpinus=7)["source"], "fjord")
+        self.assertEqual(self.result(lowa=1, alpinus=7)["status"], "lowa")
+
     def test_fjord_unchanged(self):
         self.assertEqual(self.result(fjord=4)["source"], "fjord")
 

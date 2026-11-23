@@ -27,6 +27,9 @@ FJORD_LOCATION_ID = os.environ.get(
 GEDIMINAS_LOCATION_ID = os.environ.get(
     "SHOPIFY_GEDIMINAS_LOCATION_ID", "gid://shopify/Location/128849346898"
 ).strip()
+ALPINUS_LOCATION_ID = os.environ.get(
+    "SHOPIFY_ALPINUS_LOCATION_ID", "gid://shopify/Location/129870004562"
+).strip()
 FEED_CSV = os.environ.get("FEED_CSV", os.path.join(os.path.dirname(__file__), "sia_fhm.csv"))
 CACHE_SECONDS = int(os.environ.get("CACHE_SECONDS", "300"))
 
@@ -34,7 +37,7 @@ _cache = {"ts": 0, "variants": None}
 _token_cache = {"token": None, "expires_at": 0}
 
 QUERY = """
-query VariantsForOutfish($after: String, $mainId: ID!, $lowaId: ID!, $fjordId: ID!, $gediminasId: ID!) {
+query VariantsForOutfish($after: String, $mainId: ID!, $lowaId: ID!, $fjordId: ID!, $gediminasId: ID!, $alpinusId: ID!) {
   productVariants(first: 250, after: $after) {
     nodes {
       id
@@ -51,6 +54,9 @@ query VariantsForOutfish($after: String, $mainId: ID!, $lowaId: ID!, $fjordId: I
           quantities(names: ["available"]) { quantity }
         }
         gediminas: inventoryLevel(locationId: $gediminasId) {
+          quantities(names: ["available"]) { quantity }
+        }
+        alpinus: inventoryLevel(locationId: $alpinusId) {
           quantities(names: ["available"]) { quantity }
         }
       }
@@ -157,6 +163,7 @@ def fetch_shopify_variants():
                 "lowaId": LOWA_LOCATION_ID,
                 "fjordId": FJORD_LOCATION_ID,
                 "gediminasId": GEDIMINAS_LOCATION_ID,
+                "alpinusId": ALPINUS_LOCATION_ID,
             },
         }
         r = requests.post(url, headers=headers, json=payload, timeout=30)
@@ -185,6 +192,7 @@ def fetch_shopify_variants():
                 "lowa": qty("lowa"),
                 "fjord": qty("fjord"),
                 "gediminas": qty("gediminas"),
+                "alpinus": qty("alpinus"),
             })
         if not conn["pageInfo"]["hasNextPage"]:
             break
@@ -250,6 +258,7 @@ def storefront_availability(sku, variants_by_sku):
     lowa = max(0, _num(variant.get("lowa")))
     fjord = max(0, _num(variant.get("fjord")))
     gediminas = max(0, _num(variant.get("gediminas")))
+    alpinus = max(0, _num(variant.get("alpinus")))
 
     if main > 0:
         return {"status": "store", "hours": 24, "source": "store", "stock": main}
@@ -265,6 +274,11 @@ def storefront_availability(sku, variants_by_sku):
         # promise in all three languages. Keep that response contract while
         # preserving the actual inventory source separately.
         return {"status": "fjord", "hours": 72, "source": "gediminas", "stock": gediminas}
+
+    if alpinus > 0:
+        # Alpinus supplier stock has its own Shopify location for internal
+        # clarity, but customers get the same 3–5 day promise as Fjord Nansen.
+        return {"status": "fjord", "hours": 72, "source": "alpinus", "stock": alpinus}
 
     return {"status": "unavailable", "hours": None, "source": None, "stock": 0}
 
