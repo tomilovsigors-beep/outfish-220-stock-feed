@@ -30,6 +30,9 @@ GEDIMINAS_LOCATION_ID = os.environ.get(
 ALPINUS_LOCATION_ID = os.environ.get(
     "SHOPIFY_ALPINUS_LOCATION_ID", "gid://shopify/Location/129870004562"
 ).strip()
+LOWA_LT_LOCATION_ID = os.environ.get(
+    "SHOPIFY_LOWA_LT_LOCATION_ID", "gid://shopify/Location/130436727122"
+).strip()
 FEED_CSV = os.environ.get("FEED_CSV", os.path.join(os.path.dirname(__file__), "sia_fhm.csv"))
 CACHE_SECONDS = int(os.environ.get("CACHE_SECONDS", "300"))
 
@@ -37,7 +40,7 @@ _cache = {"ts": 0, "variants": None}
 _token_cache = {"token": None, "expires_at": 0}
 
 QUERY = """
-query VariantsForOutfish($after: String, $mainId: ID!, $lowaId: ID!, $fjordId: ID!, $gediminasId: ID!, $alpinusId: ID!) {
+query VariantsForOutfish($after: String, $mainId: ID!, $lowaId: ID!, $fjordId: ID!, $gediminasId: ID!, $alpinusId: ID!, $lowaLtId: ID!) {
   productVariants(first: 250, after: $after) {
     nodes {
       id
@@ -57,6 +60,9 @@ query VariantsForOutfish($after: String, $mainId: ID!, $lowaId: ID!, $fjordId: I
           quantities(names: ["available"]) { quantity }
         }
         alpinus: inventoryLevel(locationId: $alpinusId) {
+          quantities(names: ["available"]) { quantity }
+        }
+        lowa_lt: inventoryLevel(locationId: $lowaLtId) {
           quantities(names: ["available"]) { quantity }
         }
       }
@@ -164,6 +170,7 @@ def fetch_shopify_variants():
                 "fjordId": FJORD_LOCATION_ID,
                 "gediminasId": GEDIMINAS_LOCATION_ID,
                 "alpinusId": ALPINUS_LOCATION_ID,
+                "lowaLtId": LOWA_LT_LOCATION_ID,
             },
         }
         r = requests.post(url, headers=headers, json=payload, timeout=30)
@@ -193,6 +200,7 @@ def fetch_shopify_variants():
                 "fjord": qty("fjord"),
                 "gediminas": qty("gediminas"),
                 "alpinus": qty("alpinus"),
+                "lowa_lt": qty("lowa_lt"),
             })
         if not conn["pageInfo"]["hasNextPage"]:
             break
@@ -259,6 +267,7 @@ def storefront_availability(sku, variants_by_sku):
     fjord = max(0, _num(variant.get("fjord")))
     gediminas = max(0, _num(variant.get("gediminas")))
     alpinus = max(0, _num(variant.get("alpinus")))
+    lowa_lt = max(0, _num(variant.get("lowa_lt")))
 
     if main > 0:
         return {"status": "store", "hours": 24, "source": "store", "stock": main}
@@ -279,6 +288,11 @@ def storefront_availability(sku, variants_by_sku):
         # Alpinus supplier stock has its own Shopify location for internal
         # clarity, but customers get the same 3–5 day promise as Fjord Nansen.
         return {"status": "fjord", "hours": 72, "source": "alpinus", "stock": alpinus}
+
+    if lowa_lt > 0:
+        # LOWA stock held in the supplier's Lithuanian warehouse: it has to be
+        # transferred to Riga first, so the storefront promises 10-14 business days.
+        return {"status": "lowa_lt", "hours": 336, "source": "lowa_lt", "stock": lowa_lt}
 
     return {"status": "unavailable", "hours": None, "source": None, "stock": 0}
 
@@ -356,6 +370,7 @@ def inventory_export():
                     "main": max(0, _num(item.get("main"))),
                     "lowa": max(0, _num(item.get("lowa"))),
                     "fjord": max(0, _num(item.get("fjord"))),
+                    "lowa_lt": max(0, _num(item.get("lowa_lt"))),
                 })
         return jsonify({"count": len(rows), "variants": rows})
     except Exception as e:
@@ -380,6 +395,7 @@ def _maybe_export_master_stock_once():
                     "main": max(0, _num(item.get("main"))),
                     "lowa": max(0, _num(item.get("lowa"))),
                     "fjord": max(0, _num(item.get("fjord"))),
+                    "lowa_lt": max(0, _num(item.get("lowa_lt"))),
                 })
         chunk_size = 200
         total = (len(rows) + chunk_size - 1) // chunk_size
