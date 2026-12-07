@@ -31,6 +31,19 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.result(gediminas=5),
                          {"status": "fjord", "hours": 72, "source": "gediminas", "stock": 5})
 
+    def test_lowa_lithuania_is_ten_to_fourteen_days(self):
+        self.assertEqual(self.result(lowa_lt=4),
+                         {"status": "lowa_lt", "hours": 336, "source": "lowa_lt", "stock": 4})
+
+    def test_faster_sources_win_over_lowa_lithuania(self):
+        self.assertEqual(self.result(main=1, lowa_lt=4)["status"], "store")
+        self.assertEqual(self.result(lowa=1, lowa_lt=4)["status"], "lowa")
+        self.assertEqual(self.result(fjord=1, lowa_lt=4)["status"], "fjord")
+        self.assertEqual(self.result(alpinus=1, lowa_lt=4)["source"], "alpinus")
+
+    def test_marketplace_ignores_lowa_lithuania(self):
+        self.assertEqual(app.resolve_stock("SKU", {"SKU": [row(lowa_lt=9)]}), 0)
+
     def test_zero_and_negative_stock_do_not_promise_delivery(self):
         for quantities in ({}, {"gediminas": 0}, {"gediminas": -1}):
             self.assertEqual(self.result(**quantities)["status"], "unavailable")
