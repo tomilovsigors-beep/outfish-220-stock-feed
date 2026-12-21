@@ -9,6 +9,8 @@ from xml.etree import ElementTree as ET
 import requests
 from flask import Flask, Response
 
+import facebook_lt_feed
+
 app = Flask(__name__)
 
 SHOPIFY_STORE = os.environ.get("SHOPIFY_STORE", "153ac6-2.myshopify.com").strip()
@@ -410,3 +412,11 @@ try:
     _maybe_export_master_stock_once()
 except Exception:
     pass
+
+
+# Lithuanian Meta catalog feed: /facebook-lt.csv
+facebook_lt_feed.register(
+    app,
+    f"https://{SHOPIFY_STORE}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
+    get_shopify_access_token,
+)
